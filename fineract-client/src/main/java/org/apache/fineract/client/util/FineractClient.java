@@ -19,15 +19,17 @@
 package org.apache.fineract.client.util;
 
 import java.security.KeyManagementException;
+import java.security.KeyStore;
+import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
-import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -506,31 +508,33 @@ public final class FineractClient {
         }
 
         /**
-         * Skip Fineract API host SSL certificate verification. DO NOT USE THIS when invoking a production server's API!
-         * This is intended for https://localhost:8443/ testing of development servers with self-signed certificates,
-         * only. If you do not understand what this is, do not use it. You WILL cause a security issue in your
-         * application due to the possibility of a "man in the middle" attack when this is enabled.
+         * Retained for API compatibility. Certificate and hostname verification remain enabled. Configure trusted
+         * development certificates using the JVM trust store.
          */
         @SuppressWarnings("unused")
         public Builder insecure(boolean insecure) {
             // Nota bene: Similar code to this is also in Fineract Provider's
             // org.apache.fineract.infrastructure.hooks.processor.ProcessorHelper
             if (insecure) {
-                HostnameVerifier insecureHostnameVerifier = (hostname, session) -> true;// NOSONAR
-                okBuilder.hostnameVerifier(insecureHostnameVerifier);
+                log.warn("insecure(true) no longer disables certificate or hostname verification");
 
                 try {
+                    TrustManagerFactory trustManagerFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+                    trustManagerFactory.init((KeyStore) null);
+                    X509TrustManager defaultTrustManager = (X509TrustManager) trustManagerFactory.getTrustManagers()[0];
                     X509TrustManager insecureX509TrustManager = new X509TrustManager() {
 
                         @Override
                         public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {}// NOSONAR
 
                         @Override
-                        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {}// NOSONAR
+                        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                            defaultTrustManager.checkServerTrusted(chain, authType);
+                        }
 
                         @Override
                         public X509Certificate[] getAcceptedIssuers() {
-                            return new X509Certificate[] {};
+                            return defaultTrustManager.getAcceptedIssuers();
                         }
                     };
 
@@ -540,7 +544,7 @@ public final class FineractClient {
                     SSLSocketFactory insecureSslSocketFactory = sslContext.getSocketFactory();
 
                     okBuilder.sslSocketFactory(insecureSslSocketFactory, insecureX509TrustManager);
-                } catch (NoSuchAlgorithmException | KeyManagementException e) {
+                } catch (NoSuchAlgorithmException | KeyManagementException | KeyStoreException e) {
                     throw new IllegalStateException("insecure() SSL configuration failed", e);
                 }
             }
