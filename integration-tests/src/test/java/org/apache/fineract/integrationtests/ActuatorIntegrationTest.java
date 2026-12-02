@@ -19,9 +19,10 @@
 package org.apache.fineract.integrationtests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.util.Map;
+import java.util.Set;
 import org.apache.fineract.client.models.ApiResponse;
 import org.apache.fineract.integrationtests.client.feign.helpers.ServerPagesApi;
 import org.apache.fineract.integrationtests.client.feign.helpers.ServerPagesApi.ActuatorInfo;
@@ -40,8 +41,9 @@ public class ActuatorIntegrationTest {
         assertEquals("application/json", String.join(",", response.getHeaders().get("Content-Type")));
         Map<String, Object> gitBuildInfo = response.getData().git();
 
-        assertTrue(gitBuildInfo.containsKey("branch"));
-        assertTrue(gitBuildInfo.containsKey("remote"));
+        assertEquals(Set.of("branch", "commit"), gitBuildInfo.keySet());
+        Map<?, ?> commitInfo = assertInstanceOf(Map.class, gitBuildInfo.get("commit"));
+        assertEquals(Set.of("id", "time"), commitInfo.keySet());
 
     }
 
