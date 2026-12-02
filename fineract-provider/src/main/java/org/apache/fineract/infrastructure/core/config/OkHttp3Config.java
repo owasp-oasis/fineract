@@ -19,13 +19,15 @@
 
 package org.apache.fineract.infrastructure.core.config;
 
+import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
-import javax.net.ssl.HostnameVerifier;
+import java.util.Arrays;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,17 +50,23 @@ public class OkHttp3Config {
                 .writeTimeout(Duration.ofSeconds(fineractProperties.getClientWriteTimeout())); //
 
         if (Boolean.TRUE.equals(fineractProperties.getInsecureHttpClient())) {
+            TrustManagerFactory trustManagerFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            trustManagerFactory.init((KeyStore) null);
+            final X509TrustManager defaultTrustManager = Arrays.stream(trustManagerFactory.getTrustManagers())
+                    .filter(X509TrustManager.class::isInstance).map(X509TrustManager.class::cast).findFirst().orElseThrow();
             final X509TrustManager insecureX509TrustManager = new X509TrustManager() {
 
                 @Override
                 public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {}// NOSONAR
 
                 @Override
-                public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {}// NOSONAR
+                public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                    defaultTrustManager.checkServerTrusted(chain, authType);
+                }
 
                 @Override
                 public X509Certificate[] getAcceptedIssuers() {
-                    return new X509Certificate[] {};
+                    return defaultTrustManager.getAcceptedIssuers();
                 }
             };
 
@@ -66,8 +74,6 @@ public class OkHttp3Config {
             insecureSSLContext.init(null, new TrustManager[] { insecureX509TrustManager }, new SecureRandom());
 
             okBuilder.sslSocketFactory(insecureSSLContext.getSocketFactory(), insecureX509TrustManager);
-            HostnameVerifier insecureHostnameVerifier = (hostname, session) -> true;// NOSONAR
-            okBuilder.hostnameVerifier(insecureHostnameVerifier);
         }
 
         return okBuilder.build();
